@@ -3,6 +3,7 @@ import json
 import uuid
 from collections.abc import AsyncGenerator
 from typing import Any
+from urllib.parse import urlparse
 
 from fastapi import HTTPException
 from openai import APIConnectionError, APITimeoutError, AsyncOpenAI, RateLimitError
@@ -320,11 +321,15 @@ class LLMClient:
         response_format: dict[str, Any] | None,
     ) -> dict[str, Any]:
         kwargs: dict[str, Any] = {
-            "temperature": temperature
-            if temperature is not None
-            else config.get("temperature", 0.3),
             "max_tokens": max_tokens if max_tokens is not None else config.get("max_tokens", 4096),
         }
+        # Anthropic 的 OpenAI 相容端點：新版 Claude 拒收 temperature，response_format 只收 json_schema。
+        hostname = urlparse(config.get("base_url") or "").hostname or ""
+        if hostname == "anthropic.com" or hostname.endswith(".anthropic.com"):
+            return kwargs
+        kwargs["temperature"] = (
+            temperature if temperature is not None else config.get("temperature", 0.3)
+        )
         if response_format is not None:
             kwargs["response_format"] = response_format
         return kwargs
