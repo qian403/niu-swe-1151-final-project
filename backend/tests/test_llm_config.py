@@ -3,6 +3,7 @@ import json
 from app.config import settings
 from app.models.tables import AdminConfig
 from app.services.admin_service import AdminService
+from app.services.llm_client import LLMClient
 from app.services.llm_config import default_llm_config
 
 
@@ -82,3 +83,16 @@ class FakeSession:
 
     async def commit(self):
         self.commit_count += 1
+
+
+def test_chat_kwargs_skips_params_anthropic_rejects():
+    client = LLMClient()
+    json_format = {"type": "json_object"}
+
+    anthropic = client._chat_kwargs(
+        {"base_url": "https://api.anthropic.com/v1/"}, 0, None, json_format
+    )
+    openai = client._chat_kwargs({"base_url": "https://api.openai.com/v1"}, 0, None, json_format)
+
+    assert anthropic == {"max_tokens": 4096}
+    assert openai == {"max_tokens": 4096, "temperature": 0, "response_format": json_format}

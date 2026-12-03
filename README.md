@@ -51,6 +51,8 @@ LLM_API_KEY=
 
 `LLM_API_KEY` 與 `LLM_BASE_URL` 是三種 LLM 功能的共用 fallback。若要分開控成本，可另外設定 `LLM_CHAT_API_KEY` / `LLM_CHAT_BASE_URL`、`LLM_VISION_API_KEY` / `LLM_VISION_BASE_URL`、`LLM_EMBED_API_KEY` / `LLM_EMBED_BASE_URL`。逾時也可分開控制：`LLM_TIMEOUT_SECONDS` 是共用預設，`LLM_CHAT_TIMEOUT_SECONDS`、`LLM_VISION_TIMEOUT_SECONDS`、`LLM_EMBED_TIMEOUT_SECONDS` 可覆蓋單一功能；OCR 圖片請求建議 vision timeout 至少 120 秒。
 
+使用 Anthropic（`LLM_BASE_URL=https://api.anthropic.com/v1/`）時會自動略過 `temperature` 與 `response_format`，因為新版 Claude 不接受這兩個參數；Anthropic 沒有 embedding API，`LLM_EMBED_*` 需要另外指定 OpenAI 相容的 provider，例如 OpenRouter（`https://openrouter.ai/api/v1`、`openai/text-embedding-3-small`）。
+
 如果 Admin 後台已存過 LLM 設定，DB 會覆蓋 `.env`。可在 Admin 的 LLM / Fallback 設定中按「重設為 .env 預設值」清除 DB override。
 
 Rate limit 可用 `.env` 調整：`GLOBAL_RATE_LIMIT_PER_MINUTE` 控制全域 API 每分鐘上限；登入另以 `LOGIN_RATE_LIMIT_PER_IDENTIFIER`、`LOGIN_RATE_LIMIT_PER_IP`、`LOGIN_RATE_LIMIT_WINDOW_SECONDS` 控制，避免同一代理出口 IP 下的不同使用者互相擋登入。
