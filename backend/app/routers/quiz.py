@@ -21,6 +21,9 @@ async def create_quiz_job(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    await LearningService(db).require_generation_documents(
+        current_user.id, body.doc_ids, body.course_id
+    )
     await check_quota(db, current_user.id)
     task = await GenerationService(db).create_task(
         current_user.id,

@@ -30,6 +30,7 @@ async def create_flashcards_job(
     doc_ids = body.doc_ids or ([body.doc_id] if body.doc_id else [])
     if not doc_ids:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No documents selected")
+    await LearningService(db).require_generation_documents(current_user.id, doc_ids, body.course_id)
     await check_quota(db, current_user.id)
     task = await GenerationService(db).create_task(
         current_user.id,

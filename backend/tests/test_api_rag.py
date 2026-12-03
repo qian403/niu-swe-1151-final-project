@@ -84,7 +84,7 @@ async def test_tc07_other_user_cannot_scope_session_to_foreign_document(client, 
     res = await client.post("/chat/sessions", json={"doc_ids": [doc_id]}, headers=bob["headers"])
 
     # 實作回 400「文件已不可用」而非 403/404，但重點是拒絕且不洩漏存在與否。
-    assert res.status_code in (400, 403, 404)
+    assert res.status_code == 404
     assert SECRET not in res.text
 
 

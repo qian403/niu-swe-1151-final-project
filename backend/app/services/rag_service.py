@@ -284,7 +284,7 @@ class RAGService:
         allowed = set(rows) | set(shared_doc_ids or [])
         if not set(doc_ids).issubset(allowed):
             raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
+                status_code=status.HTTP_404_NOT_FOUND,
                 detail="Selected documents are no longer available. Please refresh the document selection.",
             )
 

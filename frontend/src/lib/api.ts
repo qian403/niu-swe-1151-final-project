@@ -433,6 +433,7 @@ export interface CostStats {
 export async function apiFetch<T>(
   path: string,
   options: RequestInit = {},
+  retried = false,
 ): Promise<T> {
   const token = localStorage.getItem("access_token");
   const headers = new Headers(options.headers);
@@ -454,8 +455,8 @@ export async function apiFetch<T>(
     throw networkError(err);
   }
   if (res.status === 401 && path !== "/auth/refresh") {
-    const refreshed = await refreshToken();
-    if (refreshed) return apiFetch<T>(path, options);
+    const refreshed = !retried && (await refreshToken());
+    if (refreshed) return apiFetch<T>(path, options, true);
     localStorage.removeItem("access_token");
     window.location.href = "/login";
     throw new ApiError(401, "Unauthorized");
@@ -467,6 +468,7 @@ export async function apiFetch<T>(
 export async function apiBlob(
   path: string,
   options: RequestInit = {},
+  retried = false,
 ): Promise<Blob> {
   const token = localStorage.getItem("access_token");
   const headers = new Headers(options.headers);
@@ -484,8 +486,8 @@ export async function apiBlob(
     throw networkError(err);
   }
   if (res.status === 401 && path !== "/auth/refresh") {
-    const refreshed = await refreshToken();
-    if (refreshed) return apiBlob(path, options);
+    const refreshed = !retried && (await refreshToken());
+    if (refreshed) return apiBlob(path, options, true);
     localStorage.removeItem("access_token");
     window.location.href = "/login";
     throw new ApiError(401, "Unauthorized");

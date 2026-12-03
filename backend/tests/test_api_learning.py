@@ -319,3 +319,57 @@ async def test_tc19_finished_task_leaves_active_list_but_stays_retrievable(
     assert detail.json()["status"] == "failed"
     assert detail.json()["error"] == "LLM timeout"
     assert detail.json()["finished_at"] is not None
+
+
+async def test_tc19_generation_jobs_reject_foreign_documents_before_dispatch(
+    client, register, make_doc, dispatched, monkeypatch
+):
+    from app.routers import flashcards
+
+    flashcard_task = MagicMock()
+    monkeypatch.setattr(flashcards, "run_generation_task", flashcard_task)
+    alice = await register("alice")
+    bob = await register("bob")
+    doc_id = await make_doc(alice["id"])
+
+    quiz_job = await client.post("/quiz/jobs", json={"doc_ids": [doc_id]}, headers=bob["headers"])
+    flashcard_job = await client.post(
+        "/flashcards/jobs", json={"doc_ids": [doc_id]}, headers=bob["headers"]
+    )
+    bob_tasks = await client.get("/generation/tasks", headers=bob["headers"])
+
+    assert quiz_job.status_code == 404
+    assert flashcard_job.status_code == 404
+    dispatched.delay.assert_not_called()
+    flashcard_task.delay.assert_not_called()
+    assert bob_tasks.json() == []
+
+
+async def test_tc17_purge_only_removes_confirmed_deletions(client, register):
+    from app.services.privacy_service import PrivacyService
+
+    requested_only = await register("alice")
+    confirmed = await register("bob")
+    await client.post("/auth/me/delete-request", headers=requested_only["headers"])
+    code = (await client.post("/auth/me/delete-request", headers=confirmed["headers"])).json()[
+        "confirmation_code"
+    ]
+    await client.post(
+        "/auth/me/delete-confirm", json={"confirmation_code": code}, headers=confirmed["headers"]
+    )
+    past = (datetime.now(UTC) - timedelta(days=1)).isoformat()
+    async with SessionLocal() as db:
+        for user_id in (requested_only["id"], confirmed["id"]):
+            user = await db.get(User, user_id)
+            user.deletion_scheduled_at = past
+        await db.commit()
+
+    async with SessionLocal() as db:
+        purged = await PrivacyService(db).purge_due_users()
+        await db.commit()
+    async with SessionLocal() as db:
+        remaining = {u.id for u in (await db.execute(select(User))).scalars()}
+
+    assert purged == 1
+    assert requested_only["id"] in remaining
+    assert confirmed["id"] not in remaining

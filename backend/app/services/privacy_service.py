@@ -116,6 +116,8 @@ class PrivacyService:
                     and_(
                         User.deletion_scheduled_at.is_not(None),
                         User.deletion_scheduled_at <= now,
+                        # 只清除已用確認碼確認的帳號；只提出申請未確認的不清除。
+                        User.is_active == 0,
                     )
                 )
             )

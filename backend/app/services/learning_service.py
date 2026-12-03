@@ -714,6 +714,12 @@ class LearningService:
         await self.db.commit()
         return self._flashcard_out(card)
 
+    async def require_generation_documents(
+        self, user_id: str, doc_ids: list[str], course_id: str | None = None
+    ) -> list[Document]:
+        """背景生成任務排入佇列前，先確認使用者能存取所有選定文件。"""
+        return await self._flashcard_documents(user_id, doc_ids, course_id)
+
     async def _flashcard_documents(
         self,
         user_id: str,

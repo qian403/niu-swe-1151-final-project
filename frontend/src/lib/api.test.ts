@@ -10,6 +10,22 @@ beforeEach(() => {
   vi.stubGlobal("localStorage", memoryStorage({ access_token: "tok" }))
 })
 
+function alwaysUnauthorized() {
+  const fetchMock = vi.fn((url: string) => {
+    if (fetchMock.mock.calls.length > 10) return Promise.reject(new Error("runaway retry"))
+    return Promise.resolve(
+      url === `${BASE_URL}/auth/refresh`
+        ? jsonResponse({ access_token: "fresh", token_type: "bearer", user: {} })
+        : jsonResponse({ detail: "expired" }, 401),
+    )
+  })
+  return fetchMock
+}
+
+function countCalls(fetchMock: ReturnType<typeof vi.fn>, url: string) {
+  return fetchMock.mock.calls.filter(([u]) => u === url).length
+}
+
 async function caught(promise: Promise<unknown>) {
   try {
     await promise
@@ -186,6 +202,22 @@ describe("apiFetch", () => {
     expect(location.href).toBe("/login")
   })
 
+  it("retries only once when the endpoint keeps returning 401 after a successful refresh", async () => {
+    const fetchMock = alwaysUnauthorized()
+    vi.stubGlobal("fetch", fetchMock)
+
+    const err = await caught(apiFetch("/auth/me"))
+
+    expect(err).toBeInstanceOf(ApiError)
+    expect(err.status).toBe(401)
+    expect(err.message).toBe("Unauthorized")
+    expect(countCalls(fetchMock, `${BASE_URL}/auth/me`)).toBe(2)
+    expect(countCalls(fetchMock, `${BASE_URL}/auth/refresh`)).toBe(1)
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    expect(localStorage.getItem("access_token")).toBeNull()
+    expect(location.href).toBe("/login")
+  })
+
   it("does not try to refresh when /auth/refresh itself returns 401", async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ detail: "no cookie" }, 401))
     vi.stubGlobal("fetch", fetchMock)
@@ -216,6 +248,18 @@ describe("apiBlob", () => {
 
     expect(err.status).toBe(404)
     expect(err.message).toBe("HTTP 404: gone")
+  })
+  it("retries only once when the endpoint keeps returning 401 after a successful refresh", async () => {
+    const fetchMock = alwaysUnauthorized()
+    vi.stubGlobal("fetch", fetchMock)
+
+    const err = await caught(apiBlob("/documents/d1/file"))
+
+    expect(err).toBeInstanceOf(ApiError)
+    expect(err.status).toBe(401)
+    expect(countCalls(fetchMock, `${BASE_URL}/documents/d1/file`)).toBe(2)
+    expect(countCalls(fetchMock, `${BASE_URL}/auth/refresh`)).toBe(1)
+    expect(location.href).toBe("/login")
   })
 })
 

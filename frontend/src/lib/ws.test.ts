@@ -122,6 +122,57 @@ describe("wsManager", () => {
     expect(FakeWebSocket.instances).toHaveLength(1)
   })
 
+  it("ignores the old socket's late onclose after a token switch", async () => {
+    const ws = await loadManager()
+    const onStatus = vi.fn()
+    ws.on("doc_status", onStatus)
+    localStorage.setItem("access_token", "new")
+    ws.connect("old")
+    const oldSocket = FakeWebSocket.instances[0]
+
+    ws.connect("new")
+    const newSocket = FakeWebSocket.instances[1]
+    newSocket.readyState = FakeWebSocket.OPEN
+    oldSocket.onclose?.()
+    vi.advanceTimersByTime(3000)
+
+    expect(FakeWebSocket.instances).toHaveLength(2)
+    expect(newSocket.close).not.toHaveBeenCalled()
+    ws.connect("new")
+    expect(FakeWebSocket.instances).toHaveLength(2)
+
+    const msg = { type: "doc_status", doc_id: "d1" }
+    oldSocket.onmessage?.({ data: JSON.stringify(msg) })
+    newSocket.onmessage?.({ data: JSON.stringify(msg) })
+    expect(onStatus).toHaveBeenCalledTimes(1)
+  })
+
+  it("does not reconnect after an explicit disconnect", async () => {
+    const ws = await loadManager()
+    localStorage.setItem("access_token", "t")
+    ws.connect("t")
+    const socket = FakeWebSocket.instances[0]
+
+    ws.disconnect()
+    socket.onclose?.()
+    vi.advanceTimersByTime(3000)
+
+    expect(FakeWebSocket.instances).toHaveLength(1)
+  })
+
+  it("cancels a pending reconnect when connect is called explicitly", async () => {
+    const ws = await loadManager()
+    localStorage.setItem("access_token", "stored")
+    ws.connect("first")
+
+    FakeWebSocket.instances[0].onclose?.()
+    ws.connect("manual")
+    vi.advanceTimersByTime(3000)
+
+    expect(FakeWebSocket.instances).toHaveLength(2)
+    expect(FakeWebSocket.instances[1].url).toContain("token=manual")
+  })
+
   it("disconnect closes an open socket", async () => {
     const ws = await loadManager()
     ws.connect("t")

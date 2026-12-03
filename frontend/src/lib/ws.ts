@@ -12,6 +12,7 @@ function wsUrl(path: string) {
 class WSManager {
   private ws: WebSocket | null = null
   private token: string | null = null
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null
   private handlers = new Map<string, Set<(data: any) => void>>()
 
   connect(token: string) {
@@ -24,15 +25,19 @@ class WSManager {
     }
     this.disconnect()
     this.token = token
-    this.ws = new WebSocket(wsUrl(`?token=${encodeURIComponent(token)}`))
-    this.ws.onmessage = (event) => {
+    const socket = new WebSocket(wsUrl(`?token=${encodeURIComponent(token)}`))
+    this.ws = socket
+    socket.onmessage = (event) => {
+      if (this.ws !== socket) return
       const msg = JSON.parse(event.data)
       this.handlers.get(msg.type)?.forEach((fn) => fn(msg))
     }
-    this.ws.onclose = () => {
+    socket.onclose = () => {
+      if (this.ws !== socket) return
       this.ws = null
       this.token = null
-      window.setTimeout(() => {
+      this.reconnectTimer = setTimeout(() => {
+        this.reconnectTimer = null
         const latest = localStorage.getItem("access_token")
         if (latest) this.connect(latest)
       }, 3000)
@@ -40,11 +45,17 @@ class WSManager {
   }
 
   disconnect() {
+    if (this.reconnectTimer !== null) {
+      clearTimeout(this.reconnectTimer)
+      this.reconnectTimer = null
+    }
     const current = this.ws
     this.ws = null
     this.token = null
-    if (current && current.readyState !== WebSocket.CLOSED) {
-      current.close()
+    if (current) {
+      current.onmessage = null
+      current.onclose = null
+      if (current.readyState !== WebSocket.CLOSED) current.close()
     }
   }
 
