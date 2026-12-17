@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+// TC-19 / TC-R24 / TC-NFR03 / UI-RSK-002：重開頁面取回背景生成任務
 import { act, renderHook, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { GenerationTask } from "./api"

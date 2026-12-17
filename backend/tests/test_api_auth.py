@@ -1,6 +1,7 @@
 from app.services.security import create_refresh_token
 
 
+# TC-R27 / QA-INS-001：/health/live
 async def test_liveness(client):
     res = await client.get("/health/live")
 
@@ -8,6 +9,7 @@ async def test_liveness(client):
     assert res.json()["status"] == "ok"
 
 
+# TC-R01 / LA-FNR-001：首位 admin，後續 student
 async def test_first_user_is_admin_and_later_users_are_students(register):
     admin = await register("alice")
     student = await register("bob")
@@ -16,6 +18,7 @@ async def test_first_user_is_admin_and_later_users_are_students(register):
     assert student["user"]["role"] == "student"
 
 
+# BE-FNR-001：拒絕重複帳號
 async def test_register_rejects_duplicate_username_and_email(client, register):
     await register("alice")
 
@@ -32,6 +35,7 @@ async def test_register_rejects_duplicate_username_and_email(client, register):
     assert dup_email.status_code == 409
 
 
+# UI-FNR-001 / BE-FNR-001：格式不符
 async def test_register_validates_password_length(client):
     res = await client.post(
         "/auth/register",
@@ -41,6 +45,7 @@ async def test_register_validates_password_length(client):
     assert res.status_code == 422
 
 
+# TC-01 / TC-R01：正確帳密登入
 async def test_login_with_username_or_email(client, register):
     await register("alice")
 
@@ -56,6 +61,7 @@ async def test_login_with_username_or_email(client, register):
     assert "refresh_token" in by_name.cookies
 
 
+# TC-01 / TC-R01：錯誤密碼 401
 async def test_login_rejects_wrong_password(client, register):
     await register("alice")
 
@@ -64,6 +70,7 @@ async def test_login_rejects_wrong_password(client, register):
     assert res.status_code == 401
 
 
+# TC-02 / BE-STR-001：有效、過期、無效憑證
 async def test_me_requires_valid_access_token(client, register):
     alice = await register("alice")
 
@@ -82,6 +89,7 @@ async def test_me_requires_valid_access_token(client, register):
     assert refresh_as_access.status_code == 401
 
 
+# TC-02 / TC-R02：refresh cookie 換新 access token
 async def test_refresh_issues_new_access_token_from_cookie(client, register):
     await register("alice")
 
@@ -91,6 +99,7 @@ async def test_refresh_issues_new_access_token_from_cookie(client, register):
     assert res.json()["user"]["username"] == "alice"
 
 
+# TC-02 / TC-R02：無 refresh cookie 401
 async def test_refresh_without_cookie_is_unauthorized(client):
     res = await client.post("/auth/refresh")
 
@@ -119,6 +128,7 @@ async def test_change_password_requires_current_password(client, register):
     assert login.status_code == 200
 
 
+# TC-16 / TC-R03 / TC-NFR01：學生 403、未登入 401
 async def test_admin_routes_reject_students(client, register):
     admin = await register("alice")
     student = await register("bob")

@@ -1,3 +1,4 @@
+// TC-02 / TC-R02 / TC-R26 / UI-FNR-002 / UI-IIR-001：401 refresh 只重試一次，失敗導回登入；錯誤訊息解析
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { ApiError, apiBlob, apiFetch, apiUploadMany, BASE_URL, refreshToken } from "./api"
 import { jsonResponse, memoryStorage } from "../test/helpers"

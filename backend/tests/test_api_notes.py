@@ -4,6 +4,7 @@ async def _create_note(client, headers, content="排序演算法筆記"):
     return res.json()
 
 
+# TC-R16：筆記新增、修改、刪除
 async def test_notes_crud(client, register):
     alice = await register("alice")
 
@@ -22,6 +23,7 @@ async def test_notes_crud(client, register):
     assert after.json() == []
 
 
+# TC-R16：筆記搜尋
 async def test_notes_search_filters_by_content(client, register):
     alice = await register("alice")
     await _create_note(client, alice["headers"], "快速排序")
@@ -32,6 +34,7 @@ async def test_notes_search_filters_by_content(client, register):
     assert [n["content"] for n in res.json()] == ["快速排序"]
 
 
+# TC-R16 / TC-05：他人筆記不可讀改刪
 async def test_notes_are_isolated_between_users(client, register):
     alice = await register("alice")
     bob = await register("bob")
@@ -50,6 +53,7 @@ async def test_notes_are_isolated_between_users(client, register):
     assert alice_list.json()[0]["content"] == "排序演算法筆記"
 
 
+# TC-R16：404 與 401
 async def test_notes_reject_missing_note_and_anonymous_access(client, register):
     alice = await register("alice")
 
@@ -62,6 +66,7 @@ async def test_notes_reject_missing_note_and_anonymous_access(client, register):
     assert anonymous.status_code == 401
 
 
+# TC-R16 / BE-FNR-007：不可關聯他人文件
 async def test_note_cannot_reference_another_users_document(client, register):
     await register("alice")
     bob = await register("bob")

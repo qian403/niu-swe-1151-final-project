@@ -54,6 +54,7 @@ async def _upload(client, headers, file):
     return res.json()["id"]
 
 
+# TC-03 / TC-R06 / TC-R07：MD 上傳到 ready 並建索引
 async def test_markdown_upload_is_processed_to_ready_and_indexed(client, register, pipeline):
     alice = await register("alice")
     doc_id = await _upload(
@@ -73,6 +74,7 @@ async def test_markdown_upload_is_processed_to_ready_and_indexed(client, registe
     assert pipeline[-1] == {"type": "doc_ready", "doc_id": doc_id}
 
 
+# TC-03 / TC-R06：PDF 轉圖、OCR、進度
 async def test_pdf_upload_runs_convert_and_ocr_with_progress(client, register, pipeline):
     alice = await register("alice")
     pdf = fitz.open()
@@ -94,6 +96,7 @@ async def test_pdf_upload_runs_convert_and_ocr_with_progress(client, register, p
     assert "OCR 辨識出的投影片文字" in content.text
 
 
+# TC-R06 / BE-RLR-001：失敗有 error 狀態與訊息
 async def test_processing_error_is_recorded_on_document(client, register, pipeline):
     alice = await register("alice")
     doc_id = await _upload(client, alice["headers"], ("notes.md", b"# hi", "text/markdown"))
@@ -106,6 +109,7 @@ async def test_processing_error_is_recorded_on_document(client, register, pipeli
     assert pipeline[-1]["status"] == "error"
 
 
+# TC-NFR01：不處理他人文件
 async def test_processing_ignores_other_users_document(client, register, pipeline):
     alice = await register("alice")
     bob = await register("bob")

@@ -80,6 +80,7 @@ async def test_check_quota_skips_without_db_or_user():
     await check_quota(object(), None)
 
 
+# TC-R28 / AI-RSK-003：額度用完 429
 async def test_check_quota_raises_429_when_used_up(client, register):
     from sqlalchemy import update
 

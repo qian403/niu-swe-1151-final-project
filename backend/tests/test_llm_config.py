@@ -7,6 +7,7 @@ from app.services.llm_client import LLMClient
 from app.services.llm_config import default_llm_config
 
 
+# TC-R28：依功能使用對應 provider
 def test_default_llm_config_uses_feature_specific_provider(monkeypatch):
     monkeypatch.setattr(settings, "LLM_BASE_URL", "https://default.example/v1")
     monkeypatch.setattr(settings, "LLM_API_KEY", "default-key")
@@ -27,6 +28,7 @@ def test_default_llm_config_uses_feature_specific_provider(monkeypatch):
     assert config["embedding"]["api_key"] == "default-key"
 
 
+# TC-R22 / TC-R28：後台設定覆蓋與重設
 async def test_reset_llm_config_removes_db_override(monkeypatch):
     monkeypatch.setattr(settings, "LLM_BASE_URL", "https://default.example/v1")
     monkeypatch.setattr(settings, "LLM_API_KEY", "default-key")

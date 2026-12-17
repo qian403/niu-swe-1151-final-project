@@ -1,3 +1,4 @@
+// TC-01 / UI-FNR-001 / UI-IIR-002：Zustand 登入狀態
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { BASE_URL } from "../lib/api"
 import { wsManager } from "../lib/ws"

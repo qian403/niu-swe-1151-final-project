@@ -1,3 +1,4 @@
+// TC-04 / TC-R05 / UI-FNR-003 / UI-PER-001：上傳進度與錯誤原因
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { ApiError, apiUpload, apiUploadWithProgress, BASE_URL } from "./api"
 import { jsonResponse, memoryStorage } from "../test/helpers"

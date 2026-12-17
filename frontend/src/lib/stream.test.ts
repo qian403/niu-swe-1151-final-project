@@ -1,3 +1,4 @@
+// TC-08 / TC-R10 / TC-R26 / UI-EIR-001 / UI-RSK-001：SSE chunk/citations/error/[DONE]、分段 UTF-8、非 JSON 錯誤
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { BASE_URL } from "./api"
 import { streamFetch, type StreamEvent } from "./stream"
@@ -197,5 +198,44 @@ describe("streamFetch", () => {
 
     await expect(collect(streamFetch("/x", {}))).rejects.toThrow("Not authenticated")
     expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+})
+
+// UI-PER-001 / UI-PER-002 / UI-IIR-003 / TC-09：按停止後結束讀取，不再追加片段
+describe("streamFetch stop (UI-PER-001)", () => {
+  beforeEach(() => {
+    vi.stubGlobal("localStorage", memoryStorage({ access_token: "tok" }))
+  })
+
+  it("stops yielding chunks once the request is aborted", async () => {
+    const encoder = new TextEncoder()
+    let push: ((text: string) => void) | null = null
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_url: string, init: RequestInit) => {
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            push = (text) => controller.enqueue(encoder.encode(text))
+            init.signal?.addEventListener("abort", () =>
+              controller.error(new DOMException("Aborted", "AbortError")),
+            )
+          },
+        })
+        return Promise.resolve(new Response(body, { status: 200 }))
+      }),
+    )
+    const controller = new AbortController()
+    const gen = streamFetch("/chat/sessions/s1/message", { content: "hi" }, controller.signal)
+    const received: StreamEvent[] = []
+
+    const first = gen.next()
+    push!(event({ type: "chunk", content: "第一段" }))
+    received.push((await first).value as StreamEvent)
+    controller.abort()
+    push = null
+
+    await expect(gen.next()).rejects.toThrow("Aborted")
+    expect(received).toEqual([{ type: "chunk", content: "第一段" }])
+    expect(await gen.next()).toEqual({ done: true, value: undefined })
   })
 })

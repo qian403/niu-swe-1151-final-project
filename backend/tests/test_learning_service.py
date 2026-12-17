@@ -27,6 +27,7 @@ def test_score_quiz_accepts_list_answers():
     assert _score_quiz(questions, ["A", "B"]) == 1.0
 
 
+# TC-24：閃卡來源文件保存
 async def test_save_flashcards_preserves_allowed_multi_doc_source():
     db = RecordingDB()
     svc = LearningService(db)
@@ -49,6 +50,7 @@ async def test_save_flashcards_preserves_allowed_multi_doc_source():
     assert [card.doc_id for card in cards] == ["doc-2", None]
 
 
+# TC-24：閃卡來源文件保存
 async def test_save_flashcards_defaults_single_doc_source():
     svc = LearningService(RecordingDB())
 

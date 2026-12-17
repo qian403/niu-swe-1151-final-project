@@ -1,8 +1,11 @@
 # LearnAI 測試報告
 
-軟體工程期末專案，2026-12-17。
+軟體工程期末專案，2026-12-17 初版，2026-12-18 對齊需求規格書。
 
-這份報告記錄這次補上的測試範例，以及整個專案（後端＋前端）跑完測試和覆蓋率的結果。原本 repo 已經有 pytest 和 Vitest 的測試，這次沿用同一套工具，只補覆蓋率低的模組，沒有改任何功能程式碼。
+這份報告記錄專案（後端＋前端）的測試、覆蓋率，以及和《LearnAI 需求規格書（SRS）》測試需求的對照。測試沿用 pytest 和 Vitest，只改測試，沒有改功能程式碼和規格書。
+
+- 12/17：補覆蓋率低的模組（第 3 節）。
+- 12/18：逐條對照規格書的測試需求，補上缺的測試，測試名稱或註解標上規格書編號（第 4 節）。
 
 ## 1. 測試環境與工具
 
@@ -51,13 +54,16 @@ npm run coverage       # 測試 + 覆蓋率
 **整合測試**：從 HTTP API 打進去，走過 router → service → DB / ChromaDB 的完整流程。
 
 - 文件處理流程（新增）：上傳 → 背景處理（轉檔、OCR、切分、向量化）→ 文件變成 ready，並且 ChromaDB 查得到內容。
-- 原本就有的 API 整合測試（帳號、文件、RAG 問答、課程、學習工具、筆記）照常跑，對應 SRS 附錄 B 的 TC-03 ~ TC-22。
+- 原本就有的 API 整合測試（帳號、文件、RAG 問答、課程、學習工具、筆記）照常跑，對應 SRS 附錄 B 的 TC-01 ~ TC-24。
+- 規格書對齊測試（12/18 新增）：`backend/tests/test_srs_requirements.py`、`frontend/src/pages/FlashcardsPage.test.tsx`，以及 `stream.test.ts` 的停止串流案例。
 
-頁面元件（`pages/*.tsx`）很大、大多是畫面組合，這次沒有寫元件測試，所以前端覆蓋率只算 `lib`、`store` 和有測的兩個元件。
+頁面元件（`pages/*.tsx`）大多是畫面組合，只寫了閃卡頁的測試（翻面才能評分、沒有教材時停用生成、AI 提示），前端覆蓋率仍只算 `lib`、`store` 和兩個共用元件。
 
-## 3. 測試案例表
+需要真的 AI 服務、真實部署或真人操作的項目（OCR 準確度、生成品質、效能 P95、易用性、瀏覽器相容性、部署和備份演練）不做自動化，在第 4 節標成「人工」。
 
-這裡只列這次新增的 56 個測試（後端 34、前端 22）。原本的 142 個測試結果放在第 4 節的總數裡。
+## 3. 12/17 補的測試案例
+
+這裡只列 12/17 新增的 56 個測試（後端 34、前端 22）。12/18 為對齊規格書新增的測試列在第 4 節。
 
 ### 3.1 後端單元測試
 
@@ -125,95 +131,254 @@ npm run coverage       # 測試 + 覆蓋率
 | F-21 | StreamingText 錯誤事件 | chunk + error | 顯示「[錯誤：逾時]」，不丟例外 | 符合 | ✅ |
 | F-22 | StreamingText 進行中 | 不會結束的串流 | 顯示閃爍游標 | 符合 | ✅ |
 
-## 4. 執行結果摘要
+## 4. 規格書測試需求對照表
 
-| | 測試數 | 通過 | 失敗 |
-|---|---:|---:|---:|
-| 後端（pytest） | 124（原本 90 + 新增 34） | 124 | 0 |
-| 前端（Vitest） | 74（原本 52 + 新增 22） | 74 | 0 |
-| **合計** | **198** | **198** | **0** |
+來源：《LearnAI_SRS_需求規格書_精緻版》，頁碼為 PDF 頁碼。包含各子系統的效能需求（PER）、測試需求（STR）、附錄 B 的 TC-01 ~ TC-30、TC-R01 ~ TC-R28、TC-NFR01 ~ TC-NFR08 和 TC-R06-B，共 87 條。
 
-通過率 100%。前後端各連續跑 3 次，結果都一樣，沒有不穩定的測試。另外 `ruff check`、`tsc --noEmit`、`npm run build` 也都通過。
+「狀態」欄：原有＝12/17 以前就有測試；新增＝12/18 補的；人工＝要真的 AI 服務、真實部署或真人操作，沒有自動化；文件＝規定測試紀錄怎麼寫，由這份報告滿足。
+
+測試檔簡寫：`auth`＝test_api_auth、`docs`＝test_api_documents、`rag`＝test_api_rag、`courses`＝test_api_courses、`learning`＝test_api_learning、`notes`＝test_api_notes、`pipeline`＝test_document_pipeline、`srs`＝test_srs_requirements（以上在 `backend/tests/`）；`*.test.ts(x)` 在 `frontend/src/`。
+
+### 4.1 各子系統的效能與測試需求
+
+| 編號 | 頁 | 規格重點 | 對應測試 | 狀態 | 結果 |
+|------|---:|---------|---------|------|------|
+| LA-PER-001 | 13 | API P95 ≤ 1 秒、AI 首段 P95 ≤ 5 秒 | srs `test_tc_nfr06_reference_latency_in_test_env` | 新增＋人工 | 測試環境參考值通過；正式量測待實機 |
+| LA-PER-002 | 13 | 記錄登入、列表、問答、教材處理耗時 | — | 人工 | 未執行 |
+| LA-STR-001 | 13 | 教師＋兩學生串接全流程，未登入與跨帳號被拒 | srs `test_la_str_001_teacher_and_two_students_end_to_end` | 新增 | 通過 |
+| LA-STR-002 | 13 | 紀錄含版本、環境、輸入、步驟、預期、實際 | 本報告第 1、3、4 節 | 文件 | 符合 |
+| UI-PER-001 | 19 | 上傳與背景進度分開；停止後立即不再更新 | `upload.test.ts`、`stream.test.ts` stop、`generation.test.tsx` | 原有＋新增 | 通過；停止前後畫面截圖待人工 |
+| UI-PER-002 | 19 | 停止後不再追加片段 | `stream.test.ts` "stops yielding chunks once the request is aborted" | 新增 | 通過 |
+| UI-STR-001 | 19 | 正誤登入、過期憑證、20 頁 PDF 與 EXE、刪除、串流停止、3 張閃卡、5 題測驗、窄螢幕、背景恢復 | auth、docs、srs `test_ui_str_001_twenty_page_pdf...`、`stream.test.ts` stop、learning TC-10/11/19 | 原有＋新增 | 通過；窄螢幕待人工 |
+| UI-STR-002 | 20 | 同 LA-STR-002 | 本報告 | 文件 | 符合 |
+| BE-PER-001 | 34 | 50 MB、100 頁、同時 10 份、500 MB；超限拒絕或截斷提示 | docs `test_tc04_*`、srs `test_tc_nfr04_*` | 原有＋新增 | 通過；截斷時沒有提示使用者（見 6.2） |
+| BE-PER-002 | 34 | 有效與超限資料測試 | 同上 | 原有＋新增 | 通過 |
+| BE-STR-001 | 34 | 憑證、角色、加入碼、私人教材、共享取消、重登 | auth、courses、docs、learning TC-12 | 原有 | 通過 |
+| BE-STR-002 | 34 | 同 LA-STR-002 | 本報告 | 文件 | 符合 |
+| AI-PER-001 | 40 | 20 個關鍵詞至少 18、10 題至少 8 題命中 | — | 人工 | 要真實 Vision/Embedding，未執行 |
+| AI-PER-002 | 40 | 固定教材比對辨識與檢索 | — | 人工 | 未執行 |
+| AI-STR-001 | 40 | OCR/引用/摘要品質；5 題四選一、5 張卡格式、重複、不足回報 | srs `test_tc24_*` | 新增＋人工 | 格式檢查通過；重複卡片預期失敗；品質待人工 |
+| AI-STR-002 | 40 | 同 LA-STR-002 | 本報告 | 文件 | 符合 |
+| QA-PER-001 | 45 | push main/PR 觸發前後端檢查、/health/live；CI 10 分、部署 60 分 | srs `test_tc_nfr05_ci_runs_...`、auth `test_liveness` | 原有＋新增 | 通過；耗時看 GitHub Actions 紀錄 |
+| QA-PER-002 | 45 | 記錄測試與部署時間 | — | 人工 | 未執行 |
+| QA-STR-001 | 46 | 保留 TC-01~30、TC-R、TC-NFR、TC-R06-B 並記錄 | 本表 | 文件 | 符合 |
+| QA-STR-002 | 46 | 同 LA-STR-002 | 本報告 | 文件 | 符合 |
+
+### 4.2 原整合案例 TC-01 ~ TC-30（附錄 B）
+
+| 編號 | 頁 | 情境 | 對應測試 | 狀態 | 結果 |
+|------|---:|------|---------|------|------|
+| TC-01 | 61 | 正確/錯誤登入 | auth `test_login_with_username_or_email`、`test_login_rejects_wrong_password`；`auth.test.ts` | 原有 | 通過 |
+| TC-02 | 61 | 憑證逾期與 refresh | auth `test_me_requires_valid_access_token`、`test_refresh_*`；`test_utils` `test_decode_token_*`；`api.test.ts` | 原有 | 通過 |
+| TC-03 | 61 | 四種教材上傳 | docs `test_tc03_*`；pipeline MD/PDF 到 ready | 原有 | 通過；PPTX/DOCX 真實轉檔＋OCR 待人工 |
+| TC-04 | 61 | 不支援/超限 | docs `test_tc04_*`；`upload.test.ts` 錯誤訊息 | 原有 | 通過 |
+| TC-05 | 62 | 私人資源隔離 | docs `test_tc05_*`；notes `test_notes_are_isolated_between_users` | 原有 | 通過 |
+| TC-06 | 62 | 共享與取消 | courses `test_tc06_*` | 原有 | 通過 |
+| TC-07 | 62 | AI 資料隔離 | rag `test_tc07_*` | 原有 | 通過 |
+| TC-08 | 62 | 串流與引用 | rag `test_tc08_*`；`stream.test.ts`、`components.test.tsx` | 原有 | 通過；真實模型 5 題待人工 |
+| TC-09 | 62 | 停止與嚴格模式 | rag `test_tc09_*`；`stream.test.ts` stop | 原有＋新增 | 通過 |
+| TC-10 | 63 | 閃卡翻面評分 | learning `test_tc10_*`；`FlashcardsPage.test.tsx` 翻面才可評分 | 原有＋新增 | 通過 |
+| TC-11 | 63 | 5 題錯 2 題、錯題本 | learning `test_tc11_*` | 原有 | 通過 |
+| TC-12 | 63 | 重登後資料仍在 | learning `test_tc12_*` | 原有 | 通過 |
+| TC-13 | 63 | 課程加入 | courses `test_tc13_*` | 原有 | 通過 |
+| TC-14 | 63 | 教師共享資格 | courses `test_tc14_*` | 原有 | 通過 |
+| TC-15 | 64 | 公告/作業/求助、通知 | courses `test_tc15_*`；srs `test_tc15_published_announcement_notifies_members` | 原有＋新增 | 通過（通知以假的推播函式驗證） |
+| TC-16 | 64 | 管理權限與稽核 | auth `test_admin_routes_reject_students`、`test_tc16_*` | 原有 | 通過 |
+| TC-17 | 64 | 資料匯出與刪除 | learning `test_tc17_*` | 原有 | 通過 |
+| TC-18 | 64 | 封存與刪除 | docs `test_tc18_*` | 原有 | 通過 |
+| TC-19 | 64 | 背景任務恢復 | learning `test_tc19_*`；`generation.test.tsx` | 原有 | 通過 |
+| TC-20 | 65 | OCR 18/20 關鍵詞、重建索引不重複 | srs `test_tc20_reprocessing_does_not_duplicate_index` | 新增＋人工 | 不重複通過；OCR 準確度待人工 |
+| TC-21 | 65 | 檢索前 5 筆 8/10 命中 | （授權部分見 TC-07） | 人工 | 要真實 Embedding，未執行 |
+| TC-22 | 65 | 逾時、限流、無教材 | rag `test_tc22_*`；srs `test_tc22_rate_limited_*`、`test_tc22_blank_question_*` | 原有＋新增 | 通過 |
+| TC-23 | 65 | 摘要品質 5 取 4 | （產生與取回見 TC-R12） | 人工 | 未執行 |
+| TC-24 | 65 | 5 題 5 卡、破損 JSON、不足 | srs `test_tc24_*`；`test_utils`、`test_learning_service` | 原有＋新增 | 通過；重複卡片預期失敗；數量不足沒有說明（見 6.2） |
+| TC-25 | 66 | CI 檢查、故意失敗阻擋合併 | srs `test_tc_nfr05_ci_runs_...` | 新增＋人工 | 設定檢查通過；阻擋合併要在 GitHub 設分支保護 |
+| TC-26 | 66 | 整體驗收 20 案例 | — | 人工 | 未執行 |
+| TC-27 | 66 | 錯誤追蹤與回歸 | （BUG-C01 見 TC-R06-B） | 人工 | 未執行 |
+| TC-28 | 66 | 乾淨部署 60 分鐘 | — | 人工 | 未執行 |
+| TC-29 | 66 | 備份還原 | — | 人工 | 未執行 |
+| TC-30 | 66 | 手冊與展示彩排 | — | 人工 | 未執行 |
+
+### 4.3 新版功能驗收案例 TC-R01 ~ TC-R28、TC-R06-B
+
+| 編號 | 頁 | 情境 | 對應測試 | 狀態 | 結果 |
+|------|---:|------|---------|------|------|
+| TC-R01 | 68 | 首帳號 admin、後續 student、錯誤密碼 401 | auth `test_first_user_is_admin_*`、`test_login_rejects_wrong_password` | 原有 | 通過 |
+| TC-R02 | 68 | refresh 只重試一次、登出失效 | `api.test.ts` retries only once；srs `test_tc_r02_logout_clears_refresh_cookie` | 原有＋新增 | 通過 |
+| TC-R03 | 68 | 學生呼叫 admin 403、私人文件不可見 | auth `test_admin_routes_reject_students`；docs `test_tc05_*` | 原有 | 通過 |
+| TC-R04 | 68 | 未同意 403、四格式排入任務 | docs `test_tc03_*` | 原有 | 通過 |
+| TC-R05 | 69 | EXE 400、超大 413、超量 429 | docs `test_tc04_*` | 原有 | 通過 |
+| TC-R06 | 69 | 掃描 PDF 到 ready、失敗可見 | pipeline `test_pdf_upload_*`、`test_processing_error_*` | 原有＋人工 | 通過（OCR 用假物件）；真實掃描教材待人工 |
+| TC-R06-B | 75 | 空白 Markdown 不應變成可用 ready（BUG-C01） | srs `test_tc_r06b_blank_markdown_should_not_become_ready` | 新增 | 預期失敗（xfail）：要改 `document_tasks.py` |
+| TC-R07 | 69 | 片段保留頁碼並可檢索 | `test_chunker_json`、`test_utils` 切分；pipeline 查 ChromaDB | 原有 | 通過 |
+| TC-R08 | 69 | 封存撤銷共享、刪除清乾淨 | docs `test_tc18_*` | 原有 | 通過 |
+| TC-R09 | 69 | prompt/citations 不含他人內容 | rag `test_tc07_*` | 原有 | 通過 |
+| TC-R10 | 70 | chunk、citations、[DONE]，訊息保存 | rag `test_tc08_*`；`stream.test.ts` | 原有 | 通過 |
+| TC-R11 | 70 | strict prompt、逾時 error 後 DONE | rag `test_tc09_*`、`test_tc22_*`；srs 限流案例 | 原有＋新增 | 通過 |
+| TC-R12 | 70 | 摘要產生並可重新取回 | srs `test_tc_r12_summary_streams_and_can_be_retrieved` | 新增＋人工 | 通過；摘要品質待人工 |
+| TC-R13 | 70 | 計分 0.6、錯題 1、3；題目合法 | learning `test_tc11_*`；srs `test_tc24_*` | 原有＋新增 | 通過 |
+| TC-R14 | 70 | 評分 5、5、4、1，忘記重設 1 天 | learning `test_tc10_flashcard_review_updates_sm2_schedule` | 原有 | 通過 |
+| TC-R15 | 71 | 心智圖節點階層與來源 | `test_mindmap_tree.py` | 原有＋人工 | 通過；真實生成與畫面待人工 |
+| TC-R16 | 71 | 筆記 CRUD、搜尋、隔離 | notes 全部 | 原有 | 通過 |
+| TC-R17 | 71 | 重登後紀錄與學習目標仍在 | learning `test_tc12_*`；srs `test_tc_r17_learning_goal_*` | 原有＋新增 | 通過 |
+| TC-R18 | 71 | 教師建課、加入碼 | courses `test_tc13_*` | 原有 | 通過 |
+| TC-R19 | 71 | 分享、離課或取消後失權 | courses `test_tc06_*`、`test_tc14_*` | 原有 | 通過 |
+| TC-R20 | 71 | 公告、作業、求助權限 | courses `test_tc15_*`；srs 通知案例 | 原有＋新增 | 通過 |
+| TC-R21 | 72 | 課程測驗、題庫審核、學習進度依權限 | srs `test_tc_r21_course_quiz_question_bank_and_progress` | 新增 | 通過 |
+| TC-R22 | 72 | 後台設定套用、稽核、學生拒絕 | auth `test_tc16_*`；`test_llm_config`；srs `test_tc_r22_*` | 原有＋新增 | 通過 |
+| TC-R23 | 72 | 只匯出/清除本人資料 | learning `test_tc17_*` | 原有 | 通過 |
+| TC-R24 | 72 | 任務可取回、越權生成派送前拒絕 | learning `test_tc19_*`；`generation.test.tsx` | 原有 | 通過 |
+| TC-R25 | 72 | WebSocket 重連、舊 socket 不干擾、登出不重連 | `ws.test.ts` | 原有 | 通過 |
+| TC-R26 | 73 | 分段 UTF-8、401 有限重試、非 JSON 錯誤 | `stream.test.ts`、`api.test.ts` | 原有 | 通過 |
+| TC-R27 | 73 | /health/live、CI 前後端檢查 | auth `test_liveness`；srs `test_tc_nfr05_*` | 原有＋新增 | 通過；Compose 實機健康檢查待人工 |
+| TC-R28 | 73 | provider 切換、逾時/限流、額度 | `test_llm_config`、`test_cost_service`；srs `test_tc_r28_fallback_*` | 原有＋新增 | 通過 |
+
+### 4.4 非功能驗收案例 TC-NFR01 ~ TC-NFR08
+
+| 編號 | 頁 | 情境 | 對應測試 | 狀態 | 結果 |
+|------|---:|------|---------|------|------|
+| TC-NFR01 | 73 | 私人資料不外洩、非管理員不得用管理 API | docs TC-05、rag TC-07、auth admin、srs LA-STR-001 | 原有＋新增 | 通過，測試中洩漏數 0 |
+| TC-NFR02 | 74 | LLM 逾時 SSE error 後結束、WS 舊連線不干擾 | rag `test_tc22_*`；`ws.test.ts` | 原有 | 通過 |
+| TC-NFR03 | 74 | 重整後取回同一任務與結果 | learning `test_tc19_*`；`generation.test.tsx` | 原有 | 通過 |
+| TC-NFR04 | 74 | 50 MB＋1 byte、500 MB 配額、100 頁 | srs `test_tc_nfr04_*`（4 個） | 新增 | 通過（上限調小測邊界）；截斷沒有提示 |
+| TC-NFR05 | 74 | push/PR 觸發 CI、/health/live | srs `test_tc_nfr05_*`；auth `test_liveness` | 新增 | 通過；Actions 實際執行看 push 後紀錄 |
+| TC-NFR06 | 74 | 20 次 API P95 ≤ 1 秒、AI 首段 P95 ≤ 5 秒 | srs `test_tc_nfr06_reference_latency_in_test_env` | 新增＋人工 | 測試環境（假 LLM、本機 SQLite）通過；不能當正式驗收 |
+| TC-NFR07 | 75 | 5 名首次使用者 4 人 10 分鐘內完成 | — | 人工 | 未執行 |
+| TC-NFR08 | 75 | Chrome、Edge、Android Chrome 核心流程 | — | 人工 | 未執行 |
+
+### 4.5 統計
+
+| | 條數 |
+|---|---:|
+| 規格書測試需求合計 | 87 |
+| 12/17 以前已有自動化測試（含部分涵蓋） | 56 |
+| 12/18 補完後有自動化測試（含部分涵蓋） | 68（多 12 條） |
+| 原本已有、這次再補案例 | 19 |
+| 只能人工（真實 AI、部署、真人操作） | 13 |
+| 測試紀錄格式要求，由本報告滿足 | 6 |
+| 測出缺陷、要改功能程式才會通過（xfail） | 2（TC-R06-B、TC-24 重複卡片） |
+
+## 5. 執行結果摘要
+
+2026-12-18 在同一台機器上（第 1 節環境）執行。
+
+| | 測試數 | 通過 | 預期失敗（xfail） | 失敗 |
+|---|---:|---:|---:|---:|
+| 後端（pytest） | 148（12/17 的 124 + 新增 24） | 146 | 2 | 0 |
+| 前端（Vitest） | 78（12/17 的 74 + 新增 4） | 78 | 0 | 0 |
+| **合計** | **226** | **224** | **2** | **0** |
+
+除了 2 個標成 xfail 的已知缺陷（見 6.1），其他全部通過。後端連跑 3 次、前端連跑 3 次結果相同。`ruff check`、`tsc --noEmit`、`npm run build` 也都通過。xfail 設成 strict：哪天功能修好、測試開始通過，pytest 會提醒把標記拿掉。
 
 ### 覆蓋率
 
-後端（只列這次有補測試的模組，以及整體）：
+後端：
 
-| 模組 | 補測試前 | 補測試後 |
-|------|---:|---:|
-| `services/ocr_service.py` | 29% | 100% |
-| `tasks/document_tasks.py` | 23% | 91% |
-| `services/mindmap_tree_service.py` | 14% | 63% |
-| `services/cost_service.py` | 26% | 56% |
-| `services/converter.py` | 18% | 54% |
-| **後端整體（`app/`）** | **47%** | **53%** |
+| 模組 | 12/17 前 | 12/17 | 12/18 |
+|------|---:|---:|---:|
+| `services/ocr_service.py` | 29% | 100% | 100% |
+| `tasks/document_tasks.py` | 23% | 91% | 91% |
+| `services/mindmap_tree_service.py` | 14% | 63% | 63% |
+| `services/cost_service.py` | 26% | 56% | 56% |
+| `services/converter.py` | 18% | 54% | 54% |
+| `services/learning_service.py` | — | 32% | 49% |
+| `services/llm_client.py` | — | 22% | 38% |
+| `services/courses_service.py` | — | 22% | 26% |
+| `services/admin_service.py` | — | 20% | 23% |
+| **後端整體（`app/`）** | **47%** | **53%** | **56%** |
 
-後端整體覆蓋率不高，主要是 `admin_service`、`courses_service`、`learning_service` 這幾個大檔案很多分支（後台統計、批次操作）沒有測到；`converter` 剩下的部分是要真的裝 LibreOffice 才會跑到的 Office 轉檔。
+`admin_service`、`courses_service` 還是偏低，主要是後台統計、批次操作、CSV 匯出這些規格書沒有列測試案例的分支；`converter` 剩下的是要裝 LibreOffice 才跑得到的 Office 轉檔。
 
-前端（範圍：`src/lib`、`src/store`、`LoadingButton`、`StreamingText`）：
+前端（範圍：`src/lib`、`src/store`、`LoadingButton`、`StreamingText`；閃卡頁測試不列入範圍）：
 
 | 檔案 | Statements | Branches | Functions | Lines |
 |------|---:|---:|---:|---:|
-| `lib/api.ts` | 97.63%（原 68.72%） | 88.29% | 100% | 97.63% |
-| `lib/generation.ts` | 90.99%（原 0%） | 81.25% | 100% | 90.99% |
-| `lib/stream.ts` | 100% | 95.83% | 100% | 100% |
-| `lib/ws.ts` | 95.23% | 86.95% | 100% | 95.23% |
+| `lib/api.ts` | 97.63% | 88.29% | 100% | 97.63% |
+| `lib/generation.ts` | 90.99% | 81.25% | 100% | 90.99% |
+| `lib/stream.ts` | 100% | 96% | 100% | 100% |
+| `lib/ws.ts` | 95.23% | 95.65% | 100% | 95.23% |
 | `store/auth.ts` | 100% | 100% | 80% | 100% |
 | `components/app/LoadingButton.tsx` | 100% | 100% | 100% | 100% |
 | `components/app/StreamingText.tsx` | 100% | 91.66% | 100% | 100% |
-| **合計** | **96.56%** | **89.05%** | **97.36%** | **96.56%** |
+| **合計** | **96.56%** | **90.14%** | **97.36%** | **96.56%** |
 
-## 5. 發現的問題與結論
+`api.ts` 有一個分支跟執行時間有關，分支覆蓋率每次會在 88.17% ~ 88.29% 之間跳動，測試結果不受影響。
 
-這次新增的測試全部一次通過，**沒有發現功能上的 bug**，所以沒有改任何功能程式碼。
+## 6. 發現的問題與結論
 
-測試過程中看到兩個不影響功能的小問題，順手記下來：
+### 6.1 測試測出的缺陷（標成 xfail，沒有改功能程式）
 
-1. FastAPI 的 `@app.on_event("startup")` 已經被標成 deprecated（`app/main.py:108`），之後升級 FastAPI 可能會被移除，建議改成 lifespan。
+1. **TC-R06-B（BUG-C01）**：空白教材切不出任何片段，仍被標成 ready，chunk_count = 0。位置：`backend/app/tasks/document_tasks.py:73-78`，`ready` 寫在 `if chunks` 外面。測試：`test_tc_r06b_blank_markdown_should_not_become_ready`。
+2. **TC-24/AI-FNR-007**：AI 生成兩張一模一樣的閃卡，兩張都會存進去。位置：`backend/app/services/learning_service.py` 的 `save_flashcards` 沒有去重。測試：`test_tc24_duplicate_flashcards_are_not_saved_twice`。
+
+### 6.2 規格書有寫、但目前程式做不到，沒有寫測試
+
+1. **超過 100 頁時的提示**（BE-PER-001、TC-NFR04）：PDF 超過頁數上限會直接截斷（`converter.py:125`），有測試確認截斷，但使用者看不到「已截斷」的提示，要改程式才測得到。
+2. **生成數量不足時說明**（AI-STR-001、TC-24）：要 5 題只生成 3 題時，會直接存 3 題，沒有回報不足，要改程式才測得到。
+3. **登出後舊 refresh token**（TC-R02）：登出會清掉 cookie，測試確認清掉後無法 refresh；但伺服端沒有撤銷 token，事先複製下來的 refresh token 在到期前仍可用。規格書只寫「登出失效」，算部分符合。
+
+### 6.3 沒辦法自動化、留給人工驗收
+
+| 項目 | 原因 |
+|------|------|
+| AI-PER-001/002、TC-20 關鍵詞、TC-21、TC-23、TC-08 真實 5 題 | 要真的 Vision/Embedding/Chat 模型和標記好的教材 |
+| LA-PER-001、TC-NFR06 正式量測 | 要固定的部署環境；測試裡的數字是本機假 LLM，只能參考 |
+| LA-PER-002、QA-PER-002、TC-25 的 10 分鐘、TC-28 的 60 分鐘 | 要實際部署和 GitHub Actions 的執行紀錄 |
+| TC-25 失敗阻擋合併 | 要在 GitHub 設 branch protection，不是程式 |
+| TC-26 ~ TC-30 | 整體走查、錯誤追蹤流程、乾淨部署、備份還原、手冊彩排 |
+| TC-NFR07、TC-NFR08、UI-STR-001 窄螢幕 | 要真人操作和實體瀏覽器、手機 |
+| TC-03、TC-R06 的 PPTX/DOCX 真實轉檔 | 測試機沒有 LibreOffice，OCR 也是假的 |
+
+### 6.4 其他小問題（12/17 記下的，沒有變）
+
+1. FastAPI 的 `@app.on_event("startup")` 已經被標成 deprecated（`app/main.py`），建議改成 lifespan。
 2. `HTTP_413_REQUEST_ENTITY_TOO_LARGE` 在新版 Starlette 也是 deprecated（`document_service.py` 上傳大小檢查），建議改用 `HTTP_413_CONTENT_TOO_LARGE`。
 
-結論：主要流程（帳號、上傳、OCR、向量化、RAG 問答、學習工具、課程）都有測試涵蓋，多租戶隔離也有正反兩面的測試。比較弱的是後台管理和課程的批次操作，以及前端頁面元件，之後有時間可以再補。
+### 6.5 結論
 
-## 6. 實際測試輸出（節錄）
+規格書 87 條測試需求裡，68 條有自動化測試（12/17 時是 56 條），13 條只能人工，6 條是測試紀錄格式要求。自動化的部分除了 2 個已知缺陷外全部通過。剩下的工作是人工驗收（真實 AI 品質、部署、效能、易用性、相容性），以及決定要不要修 6.1、6.2 的問題。
 
-後端：
+## 7. 實際測試輸出（節錄）
+
+後端（2026-12-18）：
 
 ```text
-$ pytest --cov
+$ pytest --cov -v
 platform darwin -- Python 3.12.12, pytest-9.2.0, pluggy-1.7.0
-tests/test_mindmap_tree.py::test_normalize_builds_root_children_and_source_refs PASSED
-tests/test_mindmap_tree.py::test_parse_mindmap_json_repairs_truncated_output PASSED
-tests/test_cost_service.py::test_quota_status_thresholds[800-80-warning] PASSED
-tests/test_cost_service.py::test_check_quota_raises_429_when_used_up PASSED
-tests/test_ocr_converter.py::test_ocr_reuses_cache_instead_of_calling_llm PASSED
-tests/test_ocr_converter.py::test_ocr_failure_message_names_page_and_model PASSED
-tests/test_document_pipeline.py::test_markdown_upload_is_processed_to_ready_and_indexed PASSED
-tests/test_document_pipeline.py::test_pdf_upload_runs_convert_and_ocr_with_progress PASSED
-tests/test_document_pipeline.py::test_processing_ignores_other_users_document PASSED
+tests/test_srs_requirements.py::test_la_str_001_teacher_and_two_students_end_to_end PASSED
+tests/test_srs_requirements.py::test_tc_r02_logout_clears_refresh_cookie PASSED
+tests/test_srs_requirements.py::test_ui_str_001_twenty_page_pdf_is_processed_to_ready PASSED
+tests/test_srs_requirements.py::test_tc_nfr04_size_limit_boundary PASSED
+tests/test_srs_requirements.py::test_tc_r06b_blank_markdown_should_not_become_ready XFAIL
+tests/test_srs_requirements.py::test_tc20_reprocessing_does_not_duplicate_index PASSED
+tests/test_srs_requirements.py::test_tc22_rate_limited_llm_yields_error_then_done PASSED
+tests/test_srs_requirements.py::test_tc_r12_summary_streams_and_can_be_retrieved PASSED
+tests/test_srs_requirements.py::test_tc24_duplicate_flashcards_are_not_saved_twice XFAIL
+tests/test_srs_requirements.py::test_tc_r21_course_quiz_question_bank_and_progress PASSED
+tests/test_srs_requirements.py::test_tc_r28_fallback_provider_used_on_timeout_and_event_recorded PASSED
+tests/test_srs_requirements.py::test_tc_nfr06_reference_latency_in_test_env PASSED
 ...
-app/services/ocr_service.py               38      0   100%
-app/tasks/document_tasks.py               69      6    91%
-app/services/mindmap_tree_service.py     421    154    63%
-TOTAL                                   5873   2786    53%
-============================= 124 passed in 26.59s =============================
+TOTAL                                   5873   2564    56%
+================= 146 passed, 2 xfailed, 11 warnings in 33.84s =================
 ```
 
-前端：
+前端（2026-12-18）：
 
 ```text
 $ npm run coverage
  RUN  v3.2.7
       Coverage enabled with v8
- ✓ src/lib/upload.test.ts (10 tests) 11ms
- ✓ src/lib/api.test.ts (20 tests) 12ms
- ✓ src/lib/stream.test.ts (14 tests) 13ms
- ✓ src/lib/ws.test.ts (11 tests) 29ms
- ✓ src/store/auth.test.ts (7 tests) 9ms
- ✓ src/lib/generation.test.tsx (6 tests) 122ms
- ✓ src/components/app/components.test.tsx (6 tests) 58ms
+ ✓ src/lib/upload.test.ts (10 tests) 10ms
+ ✓ src/lib/api.test.ts (20 tests) 11ms
+ ✓ src/lib/stream.test.ts (15 tests) 11ms
+ ✓ src/lib/ws.test.ts (11 tests) 38ms
+ ✓ src/store/auth.test.ts (7 tests) 6ms
+ ✓ src/lib/generation.test.tsx (6 tests) 123ms
+ ✓ src/pages/FlashcardsPage.test.tsx (3 tests) 114ms
+ ✓ src/components/app/components.test.tsx (6 tests) 60ms
 
- Test Files  7 passed (7)
-      Tests  74 passed (74)
+ Test Files  8 passed (8)
+      Tests  78 passed (78)
 
-All files          |   96.56 |    89.05 |   97.36 |   96.56 |
+All files          |   96.56 |    90.14 |   97.36 |   96.56 |
 ```

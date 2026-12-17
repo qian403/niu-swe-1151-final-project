@@ -1,3 +1,4 @@
+// TC-R25 / TC-NFR02 / UI-EIR-002：WebSocket 重連、舊 socket 延遲 close 不影響新連線、登出不重連
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { memoryStorage } from "../test/helpers"
 

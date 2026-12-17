@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+// TC-08 / UI-FNR-005：串流逐段顯示、錯誤不中斷
 import { cleanup, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { StreamEvent } from "../../lib/stream"
