@@ -7,12 +7,13 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   test: {
     include: ["src/**/*.test.{ts,tsx}"],
+    setupFiles: ["src/test/setup.ts"],
     restoreMocks: true,
     unstubGlobals: true,
     coverage: {
       provider: "v8",
       include: ["src/lib/**", "src/store/**", "src/components/app/LoadingButton.tsx", "src/components/app/StreamingText.tsx"],
-      exclude: ["src/**/*.test.{ts,tsx}"],
+      exclude: ["src/**/*.test.{ts,tsx}", "src/test/**"],
       reporter: ["text", "html"],
     },
   },
