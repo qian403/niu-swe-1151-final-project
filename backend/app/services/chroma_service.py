@@ -6,7 +6,7 @@ from typing import Any
 from filelock import FileLock
 
 from app.config import settings
-from app.dependencies import get_chroma, get_documents_collection
+from app.dependencies import get_chroma, get_documents_collection, reset_chroma
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +55,18 @@ class ChromaService:
                 ],
             )
 
+    def _read(self, read):
+        try:
+            return read()
+        except Exception as exc:
+            if "error finding id" not in str(exc).lower():
+                raise
+            # shortcut: an embedded client misses chunks the worker wrote after it opened; reopen once.
+            # Upgrade to a Chroma server shared by backend and worker if this runs on more processes.
+            logger.info("Chroma index is stale in this process; reopening client")
+            self.collection = get_documents_collection(reset_chroma())
+            return read()
+
     async def query_chunks(
         self,
         user_id: str,
@@ -77,11 +89,13 @@ class ChromaService:
     ) -> list[dict[str, Any]]:
         where = _where_for(user_id, doc_ids, shared_doc_ids)
         try:
-            results = self.collection.query(
-                query_embeddings=[query_embedding],
-                n_results=n_results,
-                where=where,
-                include=["documents", "metadatas", "distances"],
+            results = self._read(
+                lambda: self.collection.query(
+                    query_embeddings=[query_embedding],
+                    n_results=n_results,
+                    where=where,
+                    include=["documents", "metadatas", "distances"],
+                )
             )
         except Exception as exc:
             if _is_recoverable_chroma_read_error(exc):
@@ -113,9 +127,11 @@ class ChromaService:
         shared_doc_ids: list[str] | None = None,
     ) -> list[dict[str, Any]]:
         try:
-            results = self.collection.get(
-                where=_where_for(user_id, doc_ids, shared_doc_ids),
-                include=["documents", "metadatas"],
+            results = self._read(
+                lambda: self.collection.get(
+                    where=_where_for(user_id, doc_ids, shared_doc_ids),
+                    include=["documents", "metadatas"],
+                )
             )
         except Exception as exc:
             if _is_recoverable_chroma_read_error(exc):

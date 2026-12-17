@@ -5,6 +5,7 @@ from typing import Any
 
 import chromadb
 import redis.asyncio as redis
+from chromadb.api.client import SharedSystemClient
 from fastapi import Depends, HTTPException, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
@@ -31,6 +32,14 @@ def get_chroma() -> chromadb.ClientAPI:
         settings.data_path.mkdir(parents=True, exist_ok=True)
         _chroma_client = chromadb.PersistentClient(path=settings.CHROMA_PATH)
     return _chroma_client
+
+
+def reset_chroma() -> chromadb.ClientAPI:
+    """Reopen the embedded client so this process sees chunks another process (the worker) wrote."""
+    global _chroma_client
+    _chroma_client = None
+    SharedSystemClient.clear_system_cache()
+    return get_chroma()
 
 
 def get_documents_collection(client: chromadb.ClientAPI):
