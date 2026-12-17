@@ -6,9 +6,15 @@ import { defineConfig } from "vite"
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   test: {
-    include: ["src/**/*.test.ts"],
+    include: ["src/**/*.test.{ts,tsx}"],
     restoreMocks: true,
     unstubGlobals: true,
+    coverage: {
+      provider: "v8",
+      include: ["src/lib/**", "src/store/**", "src/components/app/LoadingButton.tsx", "src/components/app/StreamingText.tsx"],
+      exclude: ["src/**/*.test.{ts,tsx}"],
+      reporter: ["text", "html"],
+    },
   },
   server: {
     port: 3000,

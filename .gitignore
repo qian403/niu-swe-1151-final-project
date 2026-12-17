@@ -14,3 +14,6 @@ data/
 backend/.mypy_cache/
 backend/*.egg-info/
 frontend/.vite/
+coverage/
+htmlcov/
+.coverage
