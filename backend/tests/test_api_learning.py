@@ -31,6 +31,7 @@ def _due_in_days(card) -> float:
     return (due - datetime.now(UTC)) / timedelta(days=1)
 
 
+# TC-10 / TC-R14 / TC-R14-07：評分 5、5、4、1 → 間隔 1、6、16、1 日，最後次數歸零
 async def test_tc10_flashcard_review_updates_sm2_schedule(client, register):
     alice = await register("alice")
     card = await _card(client, alice["headers"])
@@ -51,6 +52,7 @@ async def test_tc10_flashcard_review_updates_sm2_schedule(client, register):
     assert 0.9 < _due_in_days(forgot) <= 1
 
 
+# TC-10 / TC-R14-06 / TC-R14-09：他人評分/編輯/刪除 404、訪客 401、quality=6 回 422
 async def test_tc10_flashcards_are_private_to_owner(client, register):
     alice = await register("alice")
     bob = await register("bob")
@@ -99,6 +101,7 @@ async def _insert_quiz(user_id: str, count: int = 5) -> str:
         return quiz.id
 
 
+# TC-11 / TC-R13：五題答對三題得 0.6，錯題本記錄兩題
 async def test_tc11_quiz_score_and_wrongbook(client, register):
     alice = await register("alice")
     quiz_id = await _insert_quiz(alice["id"])
@@ -262,6 +265,7 @@ def dispatched(monkeypatch):
     return task
 
 
+# TC-19 / TC-R24 / TC-R14-02 / TC-NFR03：重開頁面可依任務編號取回進度與結果
 async def test_tc19_generation_task_recoverable_after_page_reload(
     client, register, make_doc, dispatched
 ):
@@ -321,6 +325,7 @@ async def test_tc19_finished_task_leaves_active_list_but_stays_retrievable(
     assert detail.json()["finished_at"] is not None
 
 
+# TC-19 / TC-R24 / TC-R14-01：越權文件在派送前回 404
 async def test_tc19_generation_jobs_reject_foreign_documents_before_dispatch(
     client, register, make_doc, dispatched, monkeypatch
 ):

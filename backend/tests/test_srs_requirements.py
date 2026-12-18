@@ -1,12 +1,13 @@
-"""對齊 SRS（LearnAI_SRS_需求規格書_精緻版）的測試需求。
+"""對齊《LearnAI 系統需求規格書（期末整合版）》的測試需求。
 
-每個測試名稱以規格書編號開頭（LA-STR、BE-PER、TC-xx、TC-Rxx、TC-NFRxx），
+每個測試名稱以規格書編號開頭（LA-STR、BE-PER、TC-xx、TC-Rxx、TC-R14-xx、TC-NFRxx），
 對照表見 docs/test-report.md。LLM、Redis、Celery 一律以假物件取代。
 """
 
 import json
 import time
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import fitz
 import pytest
@@ -449,6 +450,7 @@ async def test_tc24_broken_or_empty_quiz_json_is_not_delivered(client, register)
     assert quizzes == []
 
 
+# TC-R14-03：缺一面的卡片略過，整批無效時回報錯誤
 async def test_tc24_five_flashcards_saved_and_invalid_ones_rejected(client, register):
     alice = await register("alice")
     cards = [{"front": f"Q{i}", "back": f"A{i}", "source_page": i} for i in range(5)]
@@ -714,3 +716,394 @@ async def test_tc_nfr06_reference_latency_in_test_env(client, register, make_doc
     assert len(first_chunk_times) == 20 and None not in first_chunk_times
     assert _p95(api_times) <= 1.0
     assert _p95(first_chunk_times) <= 5.0
+
+
+# =====================================================================
+# 期末整合版新增／細化的驗收條件（附錄 A、附錄 B.4、B.5）
+# =====================================================================
+
+
+async def _course_with_student(client, register, make_doc):
+    """教師建課並分享一份 ready 教材，學生加入課程。"""
+    teacher = await register("teacher", role="teacher")
+    student = await register("student")
+    course = (await client.post("/courses", json={"title": "x"}, headers=teacher["headers"])).json()
+    await client.post(
+        "/courses/join", json={"join_code": course["join_code"]}, headers=student["headers"]
+    )
+    doc_id = await make_doc(teacher["id"])
+    shared = await client.post(
+        f"/courses/{course['id']}/documents", json={"doc_id": doc_id}, headers=teacher["headers"]
+    )
+    assert shared.status_code == 200, shared.text
+    return teacher, student, course, doc_id
+
+
+async def _new_card(client, headers, front="Big-O", back="漸進複雜度", **extra):
+    res = await client.post(
+        "/flashcards", json={"front": front, "back": back, **extra}, headers=headers
+    )
+    assert res.status_code == 200, res.text
+    return res.json()
+
+
+# --- TC-R14-01 / R14.01：閃卡教材選擇（未選 400、數量 0/51 回 422、課程教材、越權 404） ---
+
+
+async def test_tc_r14_01_flashcard_job_document_selection_and_count(
+    client, register, make_doc, monkeypatch
+):
+    from app.routers import flashcards
+
+    task = MagicMock()
+    monkeypatch.setattr(flashcards, "run_generation_task", task)
+    teacher, student, course, course_doc = await _course_with_student(client, register, make_doc)
+    outsider = await register("outsider")
+    own_doc = await make_doc(student["id"])
+
+    none_selected = await client.post(
+        "/flashcards/jobs", json={"doc_ids": []}, headers=student["headers"]
+    )
+    zero = await client.post(
+        "/flashcards/jobs", json={"doc_ids": [own_doc], "count": 0}, headers=student["headers"]
+    )
+    too_many = await client.post(
+        "/flashcards/jobs", json={"doc_ids": [own_doc], "count": 51}, headers=student["headers"]
+    )
+    personal = await client.post(
+        "/flashcards/jobs", json={"doc_ids": [own_doc], "count": 50}, headers=student["headers"]
+    )
+    from_course = await client.post(
+        "/flashcards/jobs",
+        json={"doc_ids": [course_doc], "course_id": course["id"]},
+        headers=student["headers"],
+    )
+    foreign = await client.post(
+        "/flashcards/jobs", json={"doc_ids": [course_doc]}, headers=outsider["headers"]
+    )
+
+    assert none_selected.status_code == 400
+    assert (zero.status_code, too_many.status_code) == (422, 422)
+    assert personal.status_code == 200, personal.text
+    assert from_course.status_code == 200, from_course.text
+    assert foreign.status_code == 404
+    assert task.delay.call_count == 2
+
+
+# --- TC-R14-04 / R14.04：本人編輯正反面與頁碼、單筆刪除後清單不再顯示 ---
+
+
+async def test_tc_r14_04_owner_can_edit_and_delete_cards(client, register):
+    alice = await register("alice")
+    keep = await _new_card(client, alice["headers"], front="保留")
+    gone = await _new_card(client, alice["headers"], front="刪掉")
+
+    edited = await client.put(
+        f"/flashcards/{keep['id']}",
+        json={"front": "什麼是 Big-O？", "back": "上界", "source_page": 3},
+        headers=alice["headers"],
+    )
+    deleted = await client.delete(f"/flashcards/{gone['id']}", headers=alice["headers"])
+    cards = (await client.get("/flashcards", headers=alice["headers"])).json()
+
+    assert edited.status_code == 200, edited.text
+    assert deleted.status_code == 200
+    assert [(c["front"], c["back"], c["source_page"]) for c in cards] == [
+        ("什麼是 Big-O？", "上界", 3)
+    ]
+
+
+# --- TC-R14-05 / R14.05：錯題轉卡（原題為正面，答案＋解析為背面，只取指定測驗的本人錯題） ---
+
+
+async def test_tc_r14_05_wrong_answers_become_flashcards(client, register, make_doc):
+    alice = await register("alice")
+    bob = await register("bob")
+    doc_id = await make_doc(alice["id"])
+    quiz_a = await _insert_quiz(alice["id"], [doc_id])
+    quiz_b = await _insert_quiz(alice["id"], [doc_id])
+    bob_quiz = await _insert_quiz(bob["id"], [])
+    right, wrong = "A. 甲", "B. 乙"
+    for quiz_id, headers in ((quiz_a, alice), (quiz_b, alice), (bob_quiz, bob)):
+        res = await client.post(
+            f"/quiz/{quiz_id}/attempt",
+            json={"answers": {"0": right, "1": wrong, "2": right}},
+            headers=headers["headers"],
+        )
+        assert res.status_code == 200, res.text
+
+    created = await client.post(
+        "/flashcards/from-wrongbook", json={"quiz_id": quiz_a}, headers=alice["headers"]
+    )
+    alice_cards = (await client.get("/flashcards", headers=alice["headers"])).json()
+    bob_cards = (await client.get("/flashcards", headers=bob["headers"])).json()
+
+    assert created.status_code == 200, created.text
+    assert [(c["front"], c["back"], c["doc_id"]) for c in created.json()] == [
+        ("第 1 題", "A. 甲\n\n解析：解析1", doc_id)
+    ]
+    assert [c["id"] for c in alice_cards] == [created.json()[0]["id"]]
+    assert bob_cards == []
+
+
+# --- TC-R14-07 / R14.07：難易係數下限 1.3 ---
+
+
+async def test_tc_r14_07_ease_factor_never_below_1_3(client, register):
+    alice = await register("alice")
+    card = await _new_card(client, alice["headers"])
+
+    results = []
+    for _ in range(10):
+        res = await client.post(
+            f"/flashcards/{card['id']}/review", json={"quality": 0}, headers=alice["headers"]
+        )
+        results.append(res.json())
+
+    assert min(r["ease_factor"] for r in results) == pytest.approx(1.3)
+    assert results[-1]["ease_factor"] == pytest.approx(1.3)
+    assert {(r["repetition"], r["interval_days"]) for r in results} == {(0, 1)}
+
+
+# --- TC-R14-10 / R14.10：同一張卡存為筆記兩次只留一筆，保留來源 ---
+
+
+async def test_tc_r14_10_saving_same_card_to_notes_keeps_one(client, register, make_doc):
+    alice = await register("alice")
+    doc_id = await make_doc(alice["id"])
+    body = {
+        "content": "Q: Big-O\nA: 漸進複雜度",
+        "doc_id": doc_id,
+        "source_page": 2,
+        "source_type": "flashcard",
+    }
+
+    first = await client.post("/notes", json=body, headers=alice["headers"])
+    second = await client.post("/notes", json=body, headers=alice["headers"])
+    notes = (await client.get("/notes", headers=alice["headers"])).json()
+
+    assert first.status_code == second.status_code == 200
+    assert first.json()["id"] == second.json()["id"]
+    assert [(n["doc_id"], n["source_page"], n["source_type"]) for n in notes] == [
+        (doc_id, 2, "flashcard")
+    ]
+
+
+# --- TC-R15 / R15：展開節點只新增所選分支，其他階層不變，重新開啟仍可讀到 ---
+
+
+async def test_tc_r15_expand_only_appends_to_selected_branch(client, register, make_doc, fake_llm):
+    from app.services.mindmap_tree_service import MindmapTreeService
+
+    alice = await register("alice")
+    bob = await register("bob")
+    doc_id = await make_doc(alice["id"], "排序有快速排序與合併排序。")
+    tree_json = json.dumps(
+        {"root": {"title": "排序", "children": [{"title": "快速排序"}, {"title": "合併排序"}]}},
+        ensure_ascii=False,
+    )
+    async with SessionLocal() as db:
+        artifact = await MindmapTreeService(db).save_tree(alice["id"], doc_id, tree_json)
+    before = (await client.get(f"/mindmap/{doc_id}", headers=alice["headers"])).json()
+    quick, merge = before["tree"]["root"]["children"]
+    fake_llm["tokens"] = [
+        json.dumps(
+            {"children": [{"title": "選樞紐", "source_refs": [{"page": 1}]}, {"title": "分割"}]},
+            ensure_ascii=False,
+        )
+    ]
+
+    res = await client.post(
+        f"/mindmap/{artifact.id}/nodes/{quick['id']}/expand/stream",
+        json={"max_children": 5},
+        headers=alice["headers"],
+    )
+    bob_res = await client.post(
+        f"/mindmap/{artifact.id}/nodes/{quick['id']}/expand/stream",
+        json={},
+        headers=bob["headers"],
+    )
+    after = (await client.get(f"/mindmap/{doc_id}", headers=alice["headers"])).json()
+    events, _ = _events(res.text)
+    bob_events, _ = _events(bob_res.text)
+    quick_after, merge_after = after["tree"]["root"]["children"]
+
+    assert [e["type"] for e in events][-1] == "mindmap_patch"
+    assert [c["title"] for c in quick_after["children"]] == ["選樞紐", "分割"]
+    assert quick_after["children"][0]["source_refs"][0]["page_num"] == 1
+    assert merge_after == merge
+    assert after["tree"]["root"]["title"] == before["tree"]["root"]["title"]
+    assert bob_events[-1]["type"] == "error"
+
+
+# --- TC-R16 / R16：匯出限所選文件的個人筆記 ---
+
+
+async def test_tc_r16_note_export_limited_to_selected_document(client, register, make_doc):
+    alice = await register("alice")
+    bob = await register("bob")
+    doc_a = await make_doc(alice["id"], filename="a.md")
+    doc_b = await make_doc(alice["id"], filename="b.md")
+    await client.post(
+        "/notes", json={"content": "A 的重點", "doc_id": doc_a}, headers=alice["headers"]
+    )
+    await client.post(
+        "/notes", json={"content": "B 的重點", "doc_id": doc_b}, headers=alice["headers"]
+    )
+    await client.post("/notes", json={"content": "沒有文件的筆記"}, headers=alice["headers"])
+
+    export = await client.get(f"/notes/export/{doc_a}", headers=alice["headers"])
+    bob_export = await client.get(f"/notes/export/{doc_a}", headers=bob["headers"])
+
+    assert export.status_code == 200
+    assert "A 的重點" in export.text
+    assert "B 的重點" not in export.text
+    assert "沒有文件的筆記" not in export.text
+    assert bob_export.status_code == 404
+
+
+# --- TC-R18 / R18：課程擁有者不能被移除 ---
+
+
+async def test_tc_r18_course_owner_cannot_be_removed(client, register, make_doc):
+    teacher, student, course, _ = await _course_with_student(client, register, make_doc)
+    base = f"/courses/{course['id']}/members"
+
+    remove_owner = await client.delete(f"{base}/{teacher['id']}", headers=teacher["headers"])
+    student_removes_owner = await client.delete(
+        f"{base}/{teacher['id']}", headers=student["headers"]
+    )
+    remove_student = await client.delete(f"{base}/{student['id']}", headers=teacher["headers"])
+    members = (await client.get(base, headers=teacher["headers"])).json()
+
+    assert remove_owner.status_code == 400
+    assert student_removes_owner.status_code == 403
+    assert remove_student.status_code == 200
+    assert [m["user_id"] for m in members] == [teacher["id"]]
+
+
+# --- TC-R20 / R20：求助的內部備註不對學生公開 ---
+
+
+async def test_tc_r20_internal_help_notes_hidden_from_students(client, register, make_doc):
+    teacher, student, course, _ = await _course_with_student(client, register, make_doc)
+    url = f"/courses/{course['id']}/help-requests"
+    req = (await client.post(url, json={"title": "看不懂遞迴"}, headers=student["headers"])).json()
+    comments = f"{url}/{req['id']}/comments"
+
+    internal = await client.post(
+        comments,
+        json={"message": "內部：這位同學上週也問過", "internal": True},
+        headers=teacher["headers"],
+    )
+    public = await client.post(
+        comments, json={"message": "看講義第 3 頁"}, headers=teacher["headers"]
+    )
+    student_internal = await client.post(
+        comments, json={"message": "我也想寫內部備註", "internal": True}, headers=student["headers"]
+    )
+    student_view = (await client.get(url, headers=student["headers"])).json()[0]
+    teacher_view = (await client.get(url, headers=teacher["headers"])).json()[0]
+
+    def messages(view):
+        return [e["message"] for e in view["events"] if e["event_type"] == "comment"]
+
+    assert (internal.status_code, public.status_code) == (200, 200)
+    assert student_internal.status_code == 403
+    assert messages(student_view) == ["看講義第 3 頁"]
+    assert "內部：這位同學上週也問過" in messages(teacher_view)
+
+
+# --- TC-R21 / R21：課程測驗的開放時間、截止時間與作答次數限制 ---
+
+
+async def test_tc_r21_course_quiz_window_and_attempt_limit(client, register, make_doc):
+    from datetime import UTC, datetime, timedelta
+
+    teacher, student, course, doc_id = await _course_with_student(client, register, make_doc)
+    future = (datetime.now(UTC) + timedelta(days=1)).isoformat()
+    past = (datetime.now(UTC) - timedelta(days=1)).isoformat()
+
+    async def publish(**settings_):
+        quiz_id = await _insert_quiz(teacher["id"], [doc_id])
+        res = await client.post(
+            f"/quiz/{quiz_id}/publish/{course['id']}", json=settings_, headers=teacher["headers"]
+        )
+        assert res.status_code == 200, res.text
+        return quiz_id
+
+    async def attempt(quiz_id):
+        return await client.post(
+            f"/quiz/{quiz_id}/attempt", json={"answers": ["A. 甲"] * 3}, headers=student["headers"]
+        )
+
+    not_open = await publish(available_from=future)
+    once = await publish(attempt_limit=1)
+    twice = await publish(attempt_limit=2, due_at=past)
+
+    early = await attempt(not_open)
+    first = await attempt(once)
+    second = await attempt(once)
+    late = [await attempt(twice) for _ in range(3)]
+
+    assert early.status_code == 403
+    assert first.status_code == 200, first.text
+    assert second.status_code == 403
+    assert [r.status_code for r in late] == [200, 200, 403]
+    assert late[0].json()["policy"]["is_late"] is True
+
+
+# --- TC-R23 / R23：匯出下載連結有效 24 小時 ---
+
+
+async def test_tc_r23_export_link_expires_after_24_hours(client, register):
+    from datetime import UTC, datetime, timedelta
+
+    alice = await register("alice")
+    requested = await client.post("/auth/me/export-request", headers=alice["headers"])
+    expires = datetime.fromisoformat(requested.json()["expires_at"])
+    within = await client.get("/auth/me/export-download", headers=alice["headers"])
+
+    async with SessionLocal() as db:
+        await db.execute(
+            update(User)
+            .where(User.id == alice["id"])
+            .values(export_expires_at=(datetime.now(UTC) - timedelta(seconds=1)).isoformat())
+        )
+        await db.commit()
+    expired = await client.get("/auth/me/export-download", headers=alice["headers"])
+
+    assert 23.9 < (expires - datetime.now(UTC)) / timedelta(hours=1) <= 24
+    assert within.status_code == 200
+    assert expired.status_code == 410
+
+
+# --- TC-R12 / R12：全文與條列摘要各產生一次，重開後都要取得回來 ---
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="R12：摘要只以 summary 一種類型保存，GET /summary/{doc_id} 只回最新一份，"
+    "後產生的條列摘要會蓋掉全文摘要，需改功能程式才會通過",
+)
+async def test_tc_r12_full_and_bullet_summaries_both_retrievable(
+    client, register, make_doc, fake_llm
+):
+    alice = await register("alice")
+    doc_id = await make_doc(alice["id"], "排序是把資料依照順序排列。")
+
+    fake_llm["tokens"] = ["全文摘要"]
+    await client.post(
+        "/summary/stream", json={"doc_id": doc_id, "kind": "full"}, headers=alice["headers"]
+    )
+    fake_llm["tokens"] = ["- 條列摘要"]
+    await client.post(
+        "/summary/stream", json={"doc_id": doc_id, "kind": "bullets"}, headers=alice["headers"]
+    )
+    full = await client.get(f"/summary/{doc_id}", params={"kind": "full"}, headers=alice["headers"])
+    bullets = await client.get(
+        f"/summary/{doc_id}", params={"kind": "bullets"}, headers=alice["headers"]
+    )
+
+    assert full.json()["content"] == "全文摘要"
+    assert bullets.json()["content"] == "- 條列摘要"

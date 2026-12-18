@@ -27,7 +27,7 @@ def test_score_quiz_accepts_list_answers():
     assert _score_quiz(questions, ["A", "B"]) == 1.0
 
 
-# TC-24：閃卡來源文件保存
+# TC-24 / TC-R14-03：閃卡來源不得超出所選教材
 async def test_save_flashcards_preserves_allowed_multi_doc_source():
     db = RecordingDB()
     svc = LearningService(db)
